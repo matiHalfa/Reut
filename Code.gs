@@ -2,8 +2,10 @@
  * משפחת כלפה — Expense Logger Backend
  * Deploy this as a Web App (Apps Script) bound to the target Google Sheet.
  *
- * doGet   -> returns the list of categories (from Data Validation on I7,
- *            falling back to unique existing values in column I)
+ * Categories are now served from categories.json in the GitHub Pages repo
+ * (not from this script), so this file only needs to handle writing rows.
+ *
+ * doGet   -> simple health check, confirms the script + sheet are reachable
  * doPost  -> appends a new expense row (Date, Category, Amount) into
  *            columns H:J, starting at the first empty row from row 7
  */
@@ -23,73 +25,6 @@ function getSheet_() {
     throw new Error('Sheet tab not found: ' + SHEET_NAME);
   }
   return sheet;
-}
-
-/**
- * Reads the category options for the dropdown.
- * 1) Tries to read the Data Validation rule on cell I7 (list of items or a list from a range).
- * 2) Falls back to the unique, non-empty values already present in column I (from row 7 down).
- */
-function getCategories_() {
-  var sheet = getSheet_();
-  var categories = [];
-
-  try {
-    var validationCell = sheet.getRange(FIRST_DATA_ROW, COL_CATEGORY); // I7
-    var rule = validationCell.getDataValidation();
-
-    if (rule != null) {
-      var criteria = rule.getCriteriaType();
-      var args = rule.getCriteriaValues();
-
-      if (criteria === SpreadsheetApp.DataValidationCriteria.VALUE_IN_LIST) {
-        // Criteria values[0] is the literal array of allowed values
-        categories = args[0];
-      } else if (criteria === SpreadsheetApp.DataValidationCriteria.VALUE_IN_RANGE) {
-        // Criteria values[0] is a Range object pointing to the source list
-        var sourceRange = args[0];
-        var values = sourceRange.getValues();
-        values.forEach(function (row) {
-          row.forEach(function (val) {
-            if (val !== '' && val !== null) categories.push(val.toString());
-          });
-        });
-      }
-    }
-  } catch (e) {
-    // ignore, we'll fall back below
-  }
-
-  // Fallback / de-dupe from existing column I values if validation gave nothing
-  if (!categories || categories.length === 0) {
-    var lastRow = sheet.getLastRow();
-    if (lastRow >= FIRST_DATA_ROW) {
-      var existing = sheet
-        .getRange(FIRST_DATA_ROW, COL_CATEGORY, lastRow - FIRST_DATA_ROW + 1, 1)
-        .getValues();
-      var seen = {};
-      existing.forEach(function (row) {
-        var val = row[0];
-        if (val !== '' && val !== null && !seen[val]) {
-          seen[val] = true;
-          categories.push(val.toString());
-        }
-      });
-    }
-  }
-
-  // Clean, de-dupe, drop blanks
-  var cleanSeen = {};
-  var clean = [];
-  categories.forEach(function (c) {
-    var s = (c || '').toString().trim();
-    if (s && !cleanSeen[s]) {
-      cleanSeen[s] = true;
-      clean.push(s);
-    }
-  });
-
-  return clean;
 }
 
 /**
@@ -122,10 +57,19 @@ function jsonOutput_(obj) {
     .setMimeType(ContentService.MimeType.JSON);
 }
 
+/**
+ * Health check only. Visit the deployed /exec URL directly in a browser
+ * to confirm the script can reach the sheet — categories are no longer
+ * served from here (see categories.json in the GitHub Pages repo).
+ */
 function doGet(e) {
   try {
-    var categories = getCategories_();
-    return jsonOutput_({ success: true, categories: categories });
+    var sheet = getSheet_();
+    return jsonOutput_({
+      success: true,
+      message: 'Backend is up. Sheet "' + SHEET_NAME + '" found.',
+      lastRow: sheet.getLastRow()
+    });
   } catch (err) {
     return jsonOutput_({ success: false, error: err.message });
   }
