@@ -137,7 +137,8 @@
 
 <script>
   // ====== CONFIG — EDIT THIS ======
-  const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbxVrb70KDxQbIkAIWY7LjZQFJOhixWIEecL1M2M4QjXs9z37ECzlpa1uYthj8po9lET/exec';
+  const APPS_SCRIPT_URL = 'PASTE_YOUR_APPS_SCRIPT_WEB_APP_URL_HERE';
+  const CATEGORIES_FILE = './categories.json'; // edit categories.json in the repo to change the list
   const APP_PASSWORD = 'matilovereut13';
   const STORAGE_KEY = 'kalfa_expense_logged_in';
   // =================================
@@ -195,19 +196,22 @@
     catError.classList.add('hidden');
     categorySelect.innerHTML = '<option value="" disabled selected>טוען קטגוריות...</option>';
     try {
-      const res = await fetch(APPS_SCRIPT_URL, { method: 'GET' });
-      const data = await res.json();
-      if (!data.success) throw new Error(data.error || 'שגיאה בטעינת קטגוריות');
+      // cache-bust so GitHub Pages / the browser doesn't serve a stale categories.json
+      const res = await fetch(CATEGORIES_FILE + '?v=' + Date.now());
+      if (!res.ok) throw new Error('לא נמצא קובץ categories.json');
+      const categories = await res.json();
+
+      if (!Array.isArray(categories)) throw new Error('categories.json חייב להכיל מערך של מחרוזות');
 
       categorySelect.innerHTML = '<option value="" disabled selected>בחרו קטגוריה</option>';
-      (data.categories || []).forEach(function (cat) {
+      categories.forEach(function (cat) {
         const opt = document.createElement('option');
         opt.value = cat;
         opt.textContent = cat;
         categorySelect.appendChild(opt);
       });
 
-      if (!data.categories || data.categories.length === 0) {
+      if (categories.length === 0) {
         categorySelect.innerHTML = '<option value="" disabled selected>לא נמצאו קטגוריות</option>';
       }
     } catch (err) {
